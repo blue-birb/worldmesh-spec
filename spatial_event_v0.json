@@ -1,0 +1,468 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://worldmesh.io/schema/spatial_event_v0.json",
+  "title": "WorldMesh Spatial Event",
+  "description": "A single spatial event emitted by a WorldMesh edge device. Represents a point-in-time snapshot of detected objects within a physical space, with privacy tier applied at the edge before transmission.",
+  "version": "0.2.0",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "event_id",
+    "device_id",
+    "space_id",
+    "timestamp_utc",
+    "privacy_tier",
+    "location",
+    "objects",
+    "context"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "0.2.0",
+      "description": "Schema version this event conforms to. Pin to exact version for forward-compatibility detection."
+    },
+    "event_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Globally unique identifier for this event. UUIDv4. Never reused, never sequential."
+    },
+    "device_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "UUID of the edge device that captured and emitted this event."
+    },
+    "space_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "UUID of the logical space this device belongs to. One space may contain many devices."
+    },
+    "timestamp_utc": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 timestamp with millisecond precision. Always UTC.",
+      "example": "2025-03-01T14:23:07.412Z"
+    },
+    "privacy_tier": {
+      "type": "string",
+      "enum": [
+        "PUBLIC",
+        "ANONYMIZED",
+        "ABSTRACTED"
+      ],
+      "description": "Privacy tier applied on the device before an event is sent. Set by the space owner. Consumers cannot override it.\n\nPUBLIC: Full detail. Use only with explicit consent.\nANONYMIZED: Detected faces are blurred on the device. Position and movement preserved.\nABSTRACTED: Object presence, type and zone only.\n\nEvents contain no images at any tier."
+    },
+    "location": {
+      "type": "object",
+      "description": "GPS anchor for this device. Fixed at installation — not per-frame.",
+      "required": [
+        "lat",
+        "lng"
+      ],
+      "properties": {
+        "lat": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90,
+          "description": "WGS84 latitude"
+        },
+        "lng": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180,
+          "description": "WGS84 longitude"
+        },
+        "alt_m": {
+          "type": "number",
+          "description": "Altitude in meters above sea level. Optional."
+        },
+        "accuracy_m": {
+          "type": "number",
+          "minimum": 0,
+          "description": "GPS accuracy radius in meters. 0.1 for surveyed install, 5.0 for GPS-injected.",
+          "default": 5.0
+        },
+        "floor": {
+          "type": "integer",
+          "description": "Floor number in a multi-story building. 0 = ground. Optional."
+        }
+      },
+      "additionalProperties": false
+    },
+    "objects": {
+      "type": "array",
+      "description": "Detected entities in the frame after privacy tier filtering. Empty if the space is vacant.",
+      "items": {
+        "$ref": "#/definitions/DetectedObject"
+      }
+    },
+    "context": {
+      "type": "object",
+      "description": "Semantic context about the space and capture conditions.",
+      "required": [
+        "space_type"
+      ],
+      "properties": {
+        "space_type": {
+          "type": "string",
+          "enum": [
+            "warehouse",
+            "retail_floor",
+            "office",
+            "medical_facility",
+            "construction_site",
+            "public_road",
+            "parking_lot",
+            "residential",
+            "outdoor_public",
+            "industrial",
+            "other"
+          ],
+          "description": "Semantic type of the space. Agents apply domain-specific reasoning based on this value."
+        },
+        "scene_description": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Human-readable label for the specific location. E.g. 'Loading Dock B', 'Aisle 7'."
+        },
+        "lighting": {
+          "type": "string",
+          "enum": [
+            "bright",
+            "normal",
+            "dim",
+            "dark",
+            "variable"
+          ],
+          "description": "Lighting conditions at capture time. Affects confidence interpretation."
+        },
+        "device_mode": {
+          "type": "string",
+          "enum": [
+            "camera_rgb",
+            "camera_ir",
+            "lidar",
+            "radar",
+            "depth",
+            "audio",
+            "multi"
+          ],
+          "description": "Sensor type. Only cameras are supported today; the other values are reserved.",
+          "default": "camera_rgb"
+        }
+      },
+      "additionalProperties": false
+    },
+    "frame_meta": {
+      "type": "object",
+      "description": "Metadata about the inference run.",
+      "properties": {
+        "model": {
+          "type": "string",
+          "description": "Detection model used. E.g. 'yolov8n', 'yolov8x'."
+        },
+        "inference_ms": {
+          "type": "number",
+          "description": "Inference time in milliseconds."
+        },
+        "frame_width_px": {
+          "type": "integer"
+        },
+        "frame_height_px": {
+          "type": "integer"
+        },
+        "objects_suppressed": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Objects detected but suppressed by privacy tier. The space may be more occupied than objects[] suggests."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "definitions": {
+    "DetectedObject": {
+      "type": "object",
+      "description": "A single detected entity after privacy tier filtering.",
+      "required": [
+        "object_id",
+        "class",
+        "is_human",
+        "confidence"
+      ],
+      "properties": {
+        "object_id": {
+          "type": "string",
+          "description": "Short-lived ID within this event only. NOT persistent — use track_id for continuity.",
+          "example": "obj_01"
+        },
+        "track_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Persistent ID across frames in this session. Same track_id = same physical object over time. Resets on session restart. Null if tracking disabled or object just entered frame.",
+          "example": "trk_a3f9"
+        },
+        "class": {
+          "type": "string",
+          "description": "Top-level object class — broad category. Use subclass for finer detail. Two-level taxonomy: class narrows what subclass values are valid.\n\nhuman     → subclass always null\nvehicle   → car | truck | forklift | bicycle | motorcycle | other\nanimal    → bird | dog | cat | horse | other\nequipment → heavy | small\npackage / pallet / container / door → subclass always null\nunknown   → subclass always null",
+          "enum": [
+            "human",
+            "vehicle",
+            "animal",
+            "package",
+            "pallet",
+            "equipment",
+            "door",
+            "container",
+            "unknown"
+          ]
+        },
+        "subclass": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Fine-grained classification within the top-level class. Null if the class has no sub-types or the model cannot determine.\n\nValid values by class:\n  vehicle:   car, truck, forklift, bicycle, motorcycle, other\n  animal:    bird, dog, cat, horse, other\n  equipment: heavy, small\n  all others: null",
+          "enum": [
+            "car",
+            "truck",
+            "forklift",
+            "bicycle",
+            "motorcycle",
+            "bird",
+            "dog",
+            "cat",
+            "horse",
+            "heavy",
+            "small",
+            "other",
+            null
+          ]
+        },
+        "subclass_confidence": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Confidence for the subclass determination specifically. Often lower than top-level confidence. Null when subclass is null."
+        },
+        "is_human": {
+          "type": "boolean",
+          "description": "Explicit human flag. Always present so agents filter for humans without parsing class taxonomy."
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Top-level class detection confidence. Treat below 0.5 as uncertain."
+        },
+        "position": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "Normalized bounding box [0.0–1.0]. Null for ABSTRACTED tier — use zone instead.",
+          "properties": {
+            "x_center": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "y_center": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "width": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "height": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "additionalProperties": false
+        },
+        "zone": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Named zone this object occupies. Defined in space.json. Used when position is suppressed (ABSTRACTED tier).",
+          "example": "loading_dock_b"
+        },
+        "movement": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "Movement state from centroid history. Null for ABSTRACTED tier or when tracking is disabled.",
+          "properties": {
+            "state": {
+              "type": "string",
+              "enum": [
+                "stationary",
+                "moving",
+                "entering",
+                "exiting"
+              ],
+              "description": "'entering'/'exiting' = object crossed frame boundary this event."
+            },
+            "direction_deg": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 360,
+              "description": "Compass bearing. 0° = up in frame, 90° = right, 180° = down. Null if stationary."
+            },
+            "speed_class": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "slow",
+                "normal",
+                "fast",
+                null
+              ],
+              "description": "Coarse speed. Avoids transmitting precise velocity."
+            }
+          },
+          "additionalProperties": false
+        },
+        "attributes": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "Semantic attributes. Populated for PUBLIC and ANONYMIZED tiers. Suppressed for ABSTRACTED, except carrying_weapon.",
+          "properties": {
+            "carrying_item": {
+              "type": [
+                "boolean",
+                "null"
+              ],
+              "description": "Human is visibly carrying something. Null = not detected."
+            },
+            "carrying_weapon": {
+              "type": [
+                "boolean",
+                "null"
+              ],
+              "description": "Knife or scissors flag, kept at every privacy tier. This is not weapon detection, and WorldMesh is not a security service. Null = not detected."
+            },
+            "wearing_ppe": {
+              "type": [
+                "boolean",
+                "null"
+              ],
+              "description": "Reserved. Not detected today, so always null."
+            },
+            "wearing_uniform": {
+              "type": [
+                "boolean",
+                "null"
+              ],
+              "description": "Reserved. Do not rely on it."
+            },
+            "group_size": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1,
+              "description": "Set when this object represents a cluster of humans. Null = individual detection."
+            }
+          },
+          "additionalProperties": false
+        },
+        "relationships": {
+          "type": "array",
+          "description": "Spatial relationships to other objects in the same frame. Enables reasoning like 'human within 2m of forklift'.",
+          "items": {
+            "type": "object",
+            "required": [
+              "target_object_id",
+              "relationship"
+            ],
+            "properties": {
+              "target_object_id": {
+                "type": "string",
+                "description": "object_id of the related object in this event."
+              },
+              "relationship": {
+                "type": "string",
+                "enum": [
+                  "proximity_adjacent",
+                  "proximity_near",
+                  "proximity_far",
+                  "interacting",
+                  "blocking",
+                  "following",
+                  "same_zone"
+                ]
+              },
+              "distance_class": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "<1m",
+                  "1-3m",
+                  "3-10m",
+                  ">10m",
+                  null
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "schema_version": "0.2.0",
+      "event_id": "f47ac10b-58cc-4372-a567-0e02b2c3d479",
+      "device_id": "a1b2c3d4-0000-4000-8000-000000000001",
+      "space_id": "b2c3d4e5-0000-4000-8000-000000000002",
+      "timestamp_utc": "2026-12-31T18:24:55.412Z",
+      "privacy_tier": "ANONYMIZED",
+      "location": {
+        "lat": 40.0,
+        "lng": -75.0
+      },
+      "objects": [
+        {
+          "object_id": "obj_01",
+          "class": "human",
+          "is_human": true,
+          "track_id": "trk_007",
+          "confidence": 0.94,
+          "zone": "loading_dock_b",
+          "movement": {
+            "state": "moving"
+          }
+        }
+      ],
+      "context": {
+        "space_type": "warehouse",
+        "scene_description": "Loading Dock B"
+      }
+    }
+  ]
+}
