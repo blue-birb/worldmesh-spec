@@ -13,7 +13,7 @@ A warehouse, a hospital wing, a store, a construction site and a city street loo
 - **Any space.** The format covers warehouses, retail, offices, medical facilities, construction sites, industrial sites, roads, parking, homes and public outdoor spaces.
 - **Any agent.** It isn't tied to one model or vendor. Connect over MCP, REST or WebSocket, with adapters for Claude, OpenAI, Ollama and Nemotron, and integrations for LangChain and LlamaIndex.
 - **Any sensor, by design.** Cameras come first. The format already has a place for infrared, depth, lidar, radar and audio, so agents won't need to change as new sensors arrive.
-- **Privacy built in.** Agents get counts and events, never video. WorldMesh does not recognize faces.
+- **Your environment, your video.** WorldMesh runs in your own AWS or Azure account, or on your own server. Video is processed there, and only counts and events leave. WorldMesh does not recognize faces.
 
 ## Where this is going
 
@@ -23,11 +23,22 @@ Every one of those needs the same missing piece: a shared, live, privacy-first p
 
 This repository holds the open event format and a working example agent. Build on it.
 
+## How it fits together
+
+```
+Your cameras ──► WorldMesh, in your cloud account or server ── events ──► WorldMesh relay ──► Your agents
+                 video stops here
+```
+
+There is no hardware to buy. Your IT team runs one package on a Linux machine you already control, and it reads your cameras over your private network. If video isn't allowed to leave a building, the same package runs on a machine inside it.
+
 ## Try the example
 
 Python 3.11 or newer. This uses made-up data and needs no key:
 
 ```bash
+git clone https://github.com/blue-birb/worldmesh-spec.git
+cd worldmesh-spec
 python examples/agent.py --sample
 ```
 
@@ -93,7 +104,7 @@ Some fields are reserved for later and are marked that way in the schema.
 
 ## What works today
 
-- Cameras are the only supported sensor so far: USB webcams and IP cameras (RTSP).
+- Cameras are the only supported sensor so far: IP cameras (RTSP), and USB webcams for a quick trial.
 - It does not identify people. Tracking numbers reset when the software restarts.
 - It does not detect protective equipment or forklifts out of the box.
 - It is not a security or life-safety system.
