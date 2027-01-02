@@ -159,7 +159,7 @@
       "properties": {
         "model": {
           "type": "string",
-          "description": "Detection model used. E.g. 'yolov8n', 'yolov8x'."
+          "description": "WorldMesh's name for the detection model used, e.g. 'wm-detect-1'. It changes when the model does."
         },
         "inference_ms": {
           "type": "number",
